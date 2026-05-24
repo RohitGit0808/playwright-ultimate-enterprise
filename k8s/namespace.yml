@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: playwright-testing
+  labels:
+    app: playwright-ultimate-enterprise
+    team: qa-automation
+    managed-by: kubectl

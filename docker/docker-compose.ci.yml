@@ -1,0 +1,35 @@
+version: '3.9'
+
+# CI-optimized compose — minimal footprint, parallel shards
+services:
+  playwright-shard-1:
+    build: { context: .., dockerfile: docker/Dockerfile }
+    environment: [TEST_ENV=staging, CI=true]
+    volumes:
+      - ../test-results/shard-1:/app/test-results
+      - ../allure-results/shard-1:/app/allure-results
+    command: ['--shard=1/4', '--reporter=json,allure-playwright']
+
+  playwright-shard-2:
+    build: { context: .., dockerfile: docker/Dockerfile }
+    environment: [TEST_ENV=staging, CI=true]
+    volumes:
+      - ../test-results/shard-2:/app/test-results
+      - ../allure-results/shard-2:/app/allure-results
+    command: ['--shard=2/4', '--reporter=json,allure-playwright']
+
+  playwright-shard-3:
+    build: { context: .., dockerfile: docker/Dockerfile }
+    environment: [TEST_ENV=staging, CI=true]
+    volumes:
+      - ../test-results/shard-3:/app/test-results
+      - ../allure-results/shard-3:/app/allure-results
+    command: ['--shard=3/4', '--reporter=json,allure-playwright']
+
+  playwright-shard-4:
+    build: { context: .., dockerfile: docker/Dockerfile }
+    environment: [TEST_ENV=staging, CI=true]
+    volumes:
+      - ../test-results/shard-4:/app/test-results
+      - ../allure-results/shard-4:/app/allure-results
+    command: ['--shard=4/4', '--reporter=json,allure-playwright']

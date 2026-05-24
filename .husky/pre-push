@@ -1,0 +1,6 @@
+#!/usr/bin/env sh
+. "$(dirname -- "$0")/_/husky.sh"
+
+echo "🎭 Pre-push: running TypeScript type check..."
+npm run typecheck
+echo "✅ TypeScript check passed — pushing to remote"

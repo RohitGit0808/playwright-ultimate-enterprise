@@ -1,0 +1,76 @@
+version: '3.9'
+
+services:
+  # ─── Test Runner ────────────────────────────────────────────────────────────
+  playwright:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: playwright-ultimate-enterprise:latest
+    container_name: playwright-runner
+    environment:
+      - TEST_ENV=${TEST_ENV:-staging}
+      - BASE_URL=${BASE_URL:-https://www.saucedemo.com}
+      - API_BASE_URL=${API_BASE_URL:-https://jsonplaceholder.typicode.com}
+      - CI=true
+    volumes:
+      - ../test-results:/app/test-results
+      - ../playwright-report:/app/playwright-report
+      - ../allure-results:/app/allure-results
+    networks:
+      - test-network
+    command: ['--reporter=list,html,allure-playwright']
+
+  # ─── Smoke Tests Only ───────────────────────────────────────────────────────
+  playwright-smoke:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    image: playwright-ultimate-enterprise:latest
+    container_name: playwright-smoke
+    environment:
+      - TEST_ENV=${TEST_ENV:-staging}
+      - CI=true
+    volumes:
+      - ../test-results:/app/test-results
+    networks:
+      - test-network
+    command: ['--grep', '@smoke', '--project=chromium']
+    profiles: ['smoke']
+
+  # ─── Allure Report Server ────────────────────────────────────────────────────
+  allure:
+    image: frankescobar/allure-docker-service:latest
+    container_name: allure-server
+    environment:
+      CHECK_RESULTS_EVERY_SECONDS: 5
+      KEEP_HISTORY: 20
+    ports:
+      - '5050:5050'
+    volumes:
+      - ../allure-results:/app/allure-results
+      - allure-reports:/app/default-reports
+    networks:
+      - test-network
+    profiles: ['reports']
+
+  # ─── Allure UI ────────────────────────────────────────────────────────────
+  allure-ui:
+    image: frankescobar/allure-docker-service-ui:latest
+    container_name: allure-ui
+    environment:
+      ALLURE_DOCKER_PUBLIC_API_URL: 'http://localhost:5050'
+    ports:
+      - '5252:5252'
+    depends_on:
+      - allure
+    networks:
+      - test-network
+    profiles: ['reports']
+
+volumes:
+  allure-reports:
+
+networks:
+  test-network:
+    driver: bridge

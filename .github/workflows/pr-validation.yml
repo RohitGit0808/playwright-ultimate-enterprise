@@ -1,0 +1,107 @@
+name: 🔍 PR Validation — Smoke & Quality Gates
+
+on:
+  pull_request:
+    branches: [main, develop]
+    types: [opened, synchronize, reopened]
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '20'
+
+jobs:
+  smoke-tests:
+    name: 💨 Smoke Tests (Fast Gate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: Install Playwright Chromium only
+        run: npx playwright install chromium --with-deps
+
+      - name: Run Smoke Tests
+        run: npx playwright test --grep @smoke --project=chromium
+        env:
+          CI: true
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: pr-smoke-failures
+          path: test-results/
+          retention-days: 3
+
+  lint-and-typecheck:
+    name: 🔍 Code Quality Gate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run format:check
+
+  api-contract-tests:
+    name: 🔌 API Contract Validation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+      - run: npm ci
+      - run: npx playwright install chromium
+      - run: npm run test:api
+        env: { CI: 'true' }
+
+  pr-comment:
+    name: 📝 PR Status Comment
+    runs-on: ubuntu-latest
+    needs: [smoke-tests, lint-and-typecheck, api-contract-tests]
+    if: always()
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Comment PR status
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const smoke = '${{ needs.smoke-tests.result }}';
+            const lint = '${{ needs.lint-and-typecheck.result }}';
+            const api = '${{ needs.api-contract-tests.result }}';
+            const allPassed = [smoke, lint, api].every(r => r === 'success');
+
+            const body = [
+              '## 🎭 Playwright Ultimate Enterprise — PR Check Results',
+              '',
+              `| Check | Status |`,
+              `|---|---|`,
+              `| 💨 Smoke Tests | ${smoke === 'success' ? '✅ Passed' : '❌ Failed'} |`,
+              `| 🔍 Lint & Types | ${lint === 'success' ? '✅ Passed' : '❌ Failed'} |`,
+              `| 🔌 API Contracts | ${api === 'success' ? '✅ Passed' : '❌ Failed'} |`,
+              '',
+              allPassed ? '✅ **All quality gates passed — safe to merge**' : '❌ **Quality gates failed — review required**',
+            ].join('\n');
+
+            await github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body,
+            });

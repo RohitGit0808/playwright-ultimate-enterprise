@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: playwright-config
+  namespace: playwright-testing
+  labels:
+    app: playwright-ultimate-enterprise
+data:
+  TEST_ENV: "staging"
+  BASE_URL: "https://www.saucedemo.com"
+  API_BASE_URL: "https://jsonplaceholder.typicode.com"
+  CI: "true"
+  LOG_LEVEL: "info"
+  PLAYWRIGHT_RETRIES: "2"
+  PLAYWRIGHT_WORKERS: "4"

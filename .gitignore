@@ -1,0 +1,30 @@
+node_modules/
+dist/
+.env
+.env.dev
+.env.staging
+.env.prod
+
+# Test artifacts
+test-results/
+playwright-report/
+allure-results/
+allure-report/
+cucumber-report/
+
+# Auth state (contains session tokens)
+.auth/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.suo
+*.user
+
+# Logs
+*.log
+logs/

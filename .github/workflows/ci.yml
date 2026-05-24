@@ -1,0 +1,207 @@
+name: 🎭 CI — Full Test Suite (Sharded)
+
+on:
+  push:
+    branches: [main, develop, 'release/**']
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+    inputs:
+      test_env:
+        description: 'Target environment'
+        required: true
+        default: 'staging'
+        type: choice
+        options: [dev, staging, prod]
+      test_tags:
+        description: 'Test tags to run (e.g. @smoke)'
+        required: false
+        default: ''
+
+env:
+  NODE_VERSION: '20'
+  TEST_ENV: ${{ github.event.inputs.test_env || 'staging' }}
+
+jobs:
+  # ─── Pre-flight Checks ───────────────────────────────────────────────────────
+  quality-checks:
+    name: 🔍 Lint & Type Check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: TypeScript type check
+        run: npm run typecheck
+
+      - name: Prettier format check
+        run: npm run format:check
+
+  # ─── Playwright Test Shards ───────────────────────────────────────────────────
+  playwright-tests:
+    name: 🎭 Playwright Tests (Shard ${{ matrix.shardIndex }}/${{ matrix.shardTotal }})
+    runs-on: ubuntu-latest
+    needs: quality-checks
+    strategy:
+      fail-fast: false
+      matrix:
+        shardIndex: [1, 2, 3, 4]
+        shardTotal: [4]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - run: npm ci
+
+      - name: Install Playwright Browsers
+        run: npx playwright install --with-deps chromium firefox webkit
+
+      - name: Run Playwright Tests (Shard ${{ matrix.shardIndex }})
+        run: npx playwright test --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }}
+        env:
+          TEST_ENV: ${{ env.TEST_ENV }}
+          CI: true
+
+      - name: Upload Test Results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-results-${{ matrix.shardIndex }}
+          path: |
+            test-results/
+            allure-results/
+          retention-days: 7
+
+      - name: Upload Playwright Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report-${{ matrix.shardIndex }}
+          path: playwright-report/
+          retention-days: 7
+
+  # ─── API Tests ───────────────────────────────────────────────────────────────
+  api-tests:
+    name: 🔌 API Tests
+    runs-on: ubuntu-latest
+    needs: quality-checks
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+      - run: npm ci
+      - run: npx playwright install chromium
+      - name: Run API Tests
+        run: npm run test:api
+        env:
+          CI: true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: api-test-results
+          path: test-results/
+          retention-days: 7
+
+  # ─── BDD Cucumber Tests ───────────────────────────────────────────────────────
+  cucumber-tests:
+    name: 🥒 BDD Cucumber Tests
+    runs-on: ubuntu-latest
+    needs: quality-checks
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+      - run: npm ci
+      - run: npx playwright install chromium --with-deps
+      - name: Run Cucumber BDD Tests
+        run: npm run cucumber
+        env:
+          CI: true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cucumber-report
+          path: test-results/cucumber-report.html
+          retention-days: 7
+
+  # ─── Merge Reports ───────────────────────────────────────────────────────────
+  merge-reports:
+    name: 📊 Merge & Publish Reports
+    runs-on: ubuntu-latest
+    needs: [playwright-tests, api-tests]
+    if: always()
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+      - run: npm ci
+
+      - name: Download All Test Results
+        uses: actions/download-artifact@v4
+        with:
+          path: all-results/
+
+      - name: Merge Playwright Reports
+        run: npx playwright merge-reports --reporter html,json ./all-results/playwright-report-*
+        continue-on-error: true
+
+      - name: Merge Allure Results
+        run: |
+          mkdir -p allure-results
+          find all-results -name "*.json" -path "*/allure-results/*" -exec cp {} allure-results/ \;
+        continue-on-error: true
+
+      - name: Generate Allure Report
+        run: npx allure generate allure-results --clean -o allure-report
+        continue-on-error: true
+
+      - name: Upload Merged HTML Report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: full-test-report
+          path: playwright-report/
+          retention-days: 30
+
+      - name: Upload Allure Report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: allure-report
+          path: allure-report/
+          retention-days: 30
+
+  # ─── Final Status ─────────────────────────────────────────────────────────────
+  ci-status:
+    name: ✅ CI Status Gate
+    runs-on: ubuntu-latest
+    needs: [playwright-tests, api-tests, cucumber-tests]
+    if: always()
+    steps:
+      - name: Check all jobs passed
+        run: |
+          if [ "${{ needs.playwright-tests.result }}" != "success" ] || \
+             [ "${{ needs.api-tests.result }}" != "success" ]; then
+            echo "❌ One or more test jobs failed"
+            exit 1
+          fi
+          echo "✅ All tests passed"

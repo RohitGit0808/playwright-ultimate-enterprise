@@ -1,0 +1,72 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: playwright-test-run
+  namespace: playwright-testing
+  labels:
+    app: playwright-ultimate-enterprise
+    run-type: full-regression
+spec:
+  completions: 4
+  parallelism: 4
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app: playwright-ultimate-enterprise
+        component: test-runner
+    spec:
+      restartPolicy: Never
+      serviceAccountName: playwright-runner
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        fsGroup: 1001
+      containers:
+        - name: playwright
+          image: playwright-ultimate-enterprise:2.0.0
+          imagePullPolicy: Always
+          args:
+            - '--shard=$(JOB_COMPLETION_INDEX)/4'
+            - '--reporter=json,allure-playwright'
+          env:
+            - name: JOB_COMPLETION_INDEX
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.annotations['batch.kubernetes.io/job-completion-index']
+          envFrom:
+            - configMapRef:
+                name: playwright-config
+            - secretRef:
+                name: playwright-secrets
+                optional: true
+          resources:
+            requests:
+              memory: '1Gi'
+              cpu: '500m'
+            limits:
+              memory: '2Gi'
+              cpu: '2000m'
+          volumeMounts:
+            - name: test-results
+              mountPath: /app/test-results
+            - name: allure-results
+              mountPath: /app/allure-results
+          livenessProbe:
+            exec:
+              command: ['node', '-e', "require('@playwright/test')"]
+            initialDelaySeconds: 30
+            periodSeconds: 60
+      volumes:
+        - name: test-results
+          emptyDir: {}
+        - name: allure-results
+          emptyDir: {}
+      tolerations:
+        - key: 'dedicated'
+          operator: 'Equal'
+          value: 'qa-testing'
+          effect: 'NoSchedule'
+      nodeSelector:
+        dedicated: qa-testing
