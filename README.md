@@ -2,7 +2,7 @@
 
 > **Production-grade, enterprise-scale test automation framework** built with Playwright + TypeScript — covering E2E, API, BDD, Visual Regression, Accessibility, Performance, Security, and Network Interception.
 
-[![CI](https://img.shields.io/github/actions/workflow/status/your-org/playwright-ultimate-enterprise/ci.yml?label=CI&logo=github)](https://github.com)
+[![CI](https://img.shields.io/github/actions/workflow/status/RohitGit0808/playwright-ultimate-enterprise/ci.yml?label=CI&style=flat&logo=github)](https://github.com/RohitGit0808/playwright-ultimate-enterprise/actions)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.4-blue?logo=typescript)](https://typescriptlang.org)
 [![Playwright](https://img.shields.io/badge/Playwright-1.48-green?logo=playwright)](https://playwright.dev)
 [![Allure](https://img.shields.io/badge/Reports-Allure-orange)](https://allurereport.org)
